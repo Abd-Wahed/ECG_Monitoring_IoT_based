@@ -3,6 +3,7 @@ uvicorn[standard]==0.30.1
 pydantic==2.7.4
 numpy==1.26.4
 pandas==2.2.1 
+joblib
 
 # Uncomment when you plug in your trained model:
 # tensorflow==2.16.1
