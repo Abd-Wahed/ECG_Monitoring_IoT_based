@@ -1,16 +1,20 @@
+# pyrefly: ignore [missing-import]
 from fastapi import FastAPI
 from pydantic import BaseModel
 from typing import List, Optional
 import numpy as np
+# pyrefly: ignore [missing-import]
 import joblib
 import os
+import uvicorn
 
 app = FastAPI(title="Smart ECG AI Service")
 
 LABELS = ["normal", "supraventricular", "ventricular", "fusion", "arrhythmia"]
 
 # Load model
-MODEL_PATH = "model/ecg_model.pkl"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "model", "ecg_model.pkl")
 model = None
 if os.path.exists(MODEL_PATH):
     try:
@@ -18,6 +22,9 @@ if os.path.exists(MODEL_PATH):
         print(f"Loaded trained ECG model from {MODEL_PATH}")
     except Exception as e:
         print(f"Error loading model: {e}")
+else:
+    print(f"Warning: Model file not found at {MODEL_PATH}. Using mock predictions.")
+
 
 
 class EcgWindow(BaseModel):
@@ -81,3 +88,5 @@ def run_inference(window: EcgWindow) -> Prediction:
     except Exception as e:
         print(f"Inference error: {e}")
         return Prediction(label="unknown", confidence=0.0)
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
