@@ -1,6 +1,6 @@
 # Smart ECG Monitoring System
 
-A full-stack ECG monitoring dashboard:
+A full-stack ECG monitoring dashboard
 
 - **client/** — React (Vite) + Tailwind CSS + Firebase Authentication + React Router
 - **server/** — Express + Socket.IO + MongoDB Atlas
