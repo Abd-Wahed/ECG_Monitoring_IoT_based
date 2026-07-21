@@ -116,7 +116,7 @@ Open `server/.env` and paste your MongoDB connection string from step 2 into `MO
 MONGO_URI=mongodb+srv://myuser:[email protected]/smart_ecg?retryWrites=true&w=majority
 ```
 
-Then start it:
+Then start it::
 
 ```bash
 npm run dev
