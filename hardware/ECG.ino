@@ -9,8 +9,6 @@ const int LO_MINUS = 33;
 
 
  const char* serverUrl = "http://192.168.0.114:5000/api/ecg-push";
-
-
 //const char* serverUrl = "https://ecg-monitoring-iot-based.onrender.com/api/ecg-push";/
 
 
