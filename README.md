@@ -237,7 +237,6 @@ estimate computed from your own recent readings (standard deviation of avg
 BPM) — not a medical HRV measurement — just so that card has real data to
 show before your AI model exists.
 
-## What you'll add
 
 - `hardware/esp32_ecg_transmitter.ino` — see `hardware/README.md` for the
   exact socket event contract it needs to emit
