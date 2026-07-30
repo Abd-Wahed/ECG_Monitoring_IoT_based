@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { BarChart, Bar, ResponsiveContainer } from "recharts";
 import RecentReports from "../components/RecentReports";
-import { getReports } from "../services/api";
+import { getReports, deleteReport } from "../services/api";
+import { socket } from "../services/socket";
 
 const DEVICE_ID = "esp32-01";
 
@@ -21,8 +22,40 @@ export default function ReportsPage() {
   const [reports, setReports] = useState([]);
 
   useEffect(() => {
-    getReports(DEVICE_ID, 50).then(setReports).catch(() => {});
+    function fetchReports() {
+      getReports(DEVICE_ID, 50).then(setReports).catch(() => {});
+    }
+
+    fetchReports();
+
+    const interval = setInterval(fetchReports, 60000);
+
+    function handleNewReport(report) {
+      if (report.deviceId === DEVICE_ID) {
+        setReports((prev) => {
+          if (prev.some((r) => r._id === report._id)) return prev;
+          return [report, ...prev];
+        });
+      }
+    }
+
+    socket.on("report:new", handleNewReport);
+
+    return () => {
+      socket.off("report:new", handleNewReport);
+      clearInterval(interval);
+    };
   }, []);
+
+  const handleDeleteReport = (id) => {
+    deleteReport(id)
+      .then(() => {
+        setReports((prev) => prev.filter((r) => r._id !== id));
+      })
+      .catch((err) => {
+        console.error("Failed to delete report:", err);
+      });
+  };
 
   const { hrv, stress, avg } = useMemo(() => computeVariability(reports), [reports]);
 
@@ -39,7 +72,7 @@ export default function ReportsPage() {
     <div className="flex-1 p-8">
       <h1 className="text-ink text-2xl font-bold mb-6">Reports</h1>
 
-      <div className="bg-white rounded-3xl p-6 shadow-card mb-6 max-w-2xl">
+      <div className="bg-white rounded-xl p-6 shadow-card mb-6 max-w-2xl">
         <p className="text-ink font-bold">Here's your weekly summary</p>
         <div className="flex items-end gap-1 mt-2 mb-4">
           <span className="text-4xl font-bold text-ink">{avg || "--"}</span>
@@ -82,7 +115,7 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      <RecentReports reports={reports} title="All Reports" />
+      <RecentReports reports={reports} title="All Reports" onDelete={handleDeleteReport} />
     </div>
   );
 }

@@ -14,9 +14,9 @@ import SettingsPage from "./pages/SettingsPage";
 function AppLayout({ children }) {
   return (
     <div className="flex h-screen bg-bg overflow-hidden">
-      {/* বাম পাশে ফিক্সড সাইডবার */}
+      {/* Fixed sidebar on the left */}
       <Sidebar />
-      {/* ডান পাশে স্ক্রোলযোগ্য মেইন কন্টেন্ট এরিয়া */}
+      {/* Scrollable main content area on the right */}
       <main className="flex-1 h-screen overflow-y-auto">
         {children}
       </main>

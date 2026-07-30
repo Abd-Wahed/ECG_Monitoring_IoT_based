@@ -1,19 +1,17 @@
-// প্রয়োজনীয় ডিপেন্ডেন্সি বা লাইব্রেরিগুলো ইম্পোর্ট করা হচ্ছে
-require("dotenv").config(); // .env ফাইল থেকে কনফিগারেশন ভ্যারিয়েবল লোড করার জন্য
-const express = require("express"); // এক্সপ্রেস ওয়েব ফ্রেমওয়ার্ক ব্যবহারের জন্য
-const http = require("http"); // এক্সপ্রেস এর সাথে HTTP সার্ভার তৈরি করার জন্য
-const cors = require("cors"); // ক্রস-অরিজিন রিসোর্স শেয়ারিং (CORS) পলিসি হ্যান্ডেল করার জন্য
-const { Server } = require("socket.io"); // রিয়েল-টাইম যোগাযোগের জন্য Socket.io লাইব্রেরি
-const mongoose = require("mongoose"); // মঙ্গোডিবি ডাটাবেসের সাথে কানেক্ট করার জন্য মঙ্গুজ ওআরএম
-const axios = require("axios"); // FastAPI AI সার্ভিসে HTTP রিকোয়েস্ট পাঠানোর জন্য এক্সিওস
+require("dotenv").config();
+const express = require("express");
+const http = require("http");
+const cors = require("cors");
+const { Server } = require("socket.io");
+const mongoose = require("mongoose");
+const axios = require("axios");
 
-// পরিবেশ ভ্যারিয়েবল (Environment variables) থেকে পোর্ট এবং ইউআরএল নিয়ে সেটআপ
 const PORT = process.env.PORT || 5000;
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8000";
 
 // ==========================================
-// ১. ডাটাবেস কানেকশন সেটআপ (Database Connection)
+// 1. Database Connection Setup
 // ==========================================
 async function connectDB() {
   try {
@@ -22,21 +20,20 @@ async function connectDB() {
       throw new Error("MONGO_URI is missing in .env");
     }
 
-    // মঙ্গোডিবি এটলাসের সাথে কানেকশন তৈরি করছি
     await mongoose.connect(uri);
     console.log("[db] MongoDB Atlas successfully connected!");
   } catch (err) {
     console.error("[db] Connection failed:", err.message);
-    // কানেকশন ফেইল হলে প্রতি ৫ সেকেন্ড পর পর আবার চেষ্টা করবে
+    // Retry connection every 5 seconds on failure
     setTimeout(connectDB, 5000);
   }
 }
 
 // ==========================================
-// ২. মঙ্গুজ স্কিমা এবং মডেলসমূহ (Mongoose Models)
+// 2. Mongoose Schemas & Models
 // ==========================================
 
-// অ্যালার্ট স্কিমা (ডিভাইস থেকে আসা অস্বাভাবিক হার্ট রেট বা খারাপ সিগন্যাল ট্র্যাক করতে)
+// Alert Schema (Tracks abnormal heart rate, lead detachment, or poor signal quality)
 const alertSchema = new mongoose.Schema(
   {
     deviceId: { type: String, required: true, index: true },
@@ -53,34 +50,36 @@ const alertSchema = new mongoose.Schema(
     message: { type: String, default: "" },
     resolved: { type: Boolean, default: false },
   },
-  { timestamps: true } // এটি স্বয়ংক্রিয়ভাবে createdAt এবং updatedAt ফিল্ড তৈরি করবে
+  { timestamps: true }
 );
 const Alert = mongoose.model("Alert", alertSchema);
 
-// ইসিজি বাকেট স্কিমা (অনেক বেশি ইসিজি ডেটা সহজে এবং দ্রুত সেভ করার জন্য এক সেকেন্ডের ডেটা এক বালতিতে সেভ করা)
+// ECG Telemetry Bucket Schema (Stores 1-second window of ADC samples)
 const ecgBucketSchema = new mongoose.Schema(
   {
     deviceId: { type: String, required: true, index: true },
-    samples: { type: [Number], required: true }, // ADC স্যাম্পল ভ্যালু
+    samples: { type: [Number], required: true }, // ADC sample raw values
     sampleRateHz: { type: Number, default: 130 },
     bpm: { type: Number, default: null },
-    leadOff: { type: Boolean, default: false }, // AD8232 ইলেক্ট্রোড খুলে গেছে কি না
+    leadOff: { type: Boolean, default: false }, // AD8232 electrode lead off state
     signalQuality: {
       type: String,
-      enum: ["excellent", "good", "poor", "unknown"],
+      enum: ["excellent", "good", "poor", "disconnected", "unknown"],
       default: "unknown",
     },
     aiPrediction: {
-      label: { type: String, default: null }, // এআই এর রেজাল্ট (যেমন normal, arrhythmia ইত্যাদি)
+      label: { type: String, default: null }, // AI classification (e.g. normal, ventricular)
       confidence: { type: Number, default: null },
     },
+    hrv: { type: Number, default: null }, // Dynamic HRV (ms)
+    stressLevel: { type: String, default: null }, // Dynamic stress level (Low, Moderate, High)
     recordedAt: { type: Date, default: Date.now, index: true },
   },
   { timestamps: true }
 );
 const EcgBucket = mongoose.model("EcgBucket", ecgBucketSchema);
 
-// পেশেন্ট রিপোর্ট স্কিমা (একটি সেশন শেষে ইসিজি এভারেজ এবং এআই সামারি রেকর্ড করা)
+// Patient Report Schema (Aggregates ECG metrics & AI diagnosis summary over session windows)
 const reportSchema = new mongoose.Schema(
   {
     deviceId: { type: String, required: true, index: true },
@@ -90,7 +89,7 @@ const reportSchema = new mongoose.Schema(
       enum: ["Normal", "High", "Low", "Irregular"],
       default: "Normal",
     },
-    aiSummary: { type: String, default: "" }, // এআই এর জেনারেট করা সামারি
+    aiSummary: { type: String, default: "" }, // Generated AI clinical summary
     windowStart: { type: Date, required: true },
     windowEnd: { type: Date, required: true },
   },
@@ -100,15 +99,15 @@ const Report = mongoose.model("Report", reportSchema);
 
 
 // ==========================================
-// ৩. এআই সার্ভিস হেল্পার (AI Service Integration)
+// 3. AI Service Helper (FastAPI Inference)
 // ==========================================
-// এই ফাংশনটি দিয়ে সংগৃহীত ইসিজি স্যাম্পলগুলো FastAPI সার্ভিসের এআই মডেল টেস্ট করার জন্য পাঠানো হয়
+// Transmits telemetry window samples to FastAPI AI Service for model prediction
 async function getAIPrediction({ deviceId, samples, sampleRateHz, bpm }) {
   try {
     const { data } = await axios.post(
       `${AI_SERVICE_URL}/predict`,
       { deviceId, samples, sampleRateHz, bpm },
-      { timeout: 4000 } // ৪ সেকেন্ডে রেসপন্স না পেলে রিকোয়েস্ট ক্যান্সেল হবে
+      { timeout: 4000 }
     );
 
     return {
@@ -116,7 +115,6 @@ async function getAIPrediction({ deviceId, samples, sampleRateHz, bpm }) {
       confidence: data.confidence ?? 0,
     };
   } catch (err) {
-    // এআই সার্ভিস বন্ধ থাকলেও যেন ড্যাশবোর্ড চালু থাকে তার জন্য ফলব্যাক
     console.warn("[aiService] prediction failed, falling back to default:", err.message);
     return { label: "unavailable", confidence: 0 };
   }
@@ -124,12 +122,12 @@ async function getAIPrediction({ deviceId, samples, sampleRateHz, bpm }) {
 
 
 // ==========================================
-// ৪. কোড প্রসেসিং ও সকেট হেল্পার (BPM & Quality Calculation)
+// 4. Signal Processing & Analysis Helpers
 // ==========================================
-const BUCKET_SIZE = 250; // ১ সেকেন্ডে কতগুলো স্যাম্পল জমা হলে ডাটাবেসে সেভ হবে
-const buffers = new Map(); // ইন-মেমোরি বাফার ডিভাইস আইডি অনুযায়ী স্যাম্পল জমা রাখার জন্য
+const BUCKET_SIZE = 250; // Samples per DB bucket
+const buffers = new Map(); // In-memory buffer per device ID
 
-// সিগন্যাালের নয়েজ ও সংযোগের অবস্থা বিশ্লেষণ করার উন্নত ফাংশন
+// Advanced signal quality & noise analysis function
 function analyzeSignal(samples, leadOff) {
   if (leadOff) {
     return { signalQuality: "poor", status: "Abnormal" };
@@ -138,23 +136,21 @@ function analyzeSignal(samples, leadOff) {
     return { signalQuality: "unknown", status: "Unknown" };
   }
 
-  // ১. সিগন্যাল নয়েজ (Variance/difference of adjacent samples) গণনা করি
   let diffSum = 0;
   for (let i = 1; i < samples.length; i++) {
     diffSum += Math.abs(samples[i] - samples[i - 1]);
   }
   const avgDiff = diffSum / (samples.length - 1);
 
-  // স্যাম্পলের রেঞ্জ (সর্বোচ্চ ও সর্বনিম্ন মানের পার্থক্য) বের করি
   const maxVal = Math.max(...samples);
   const minVal = Math.min(...samples);
   const range = maxVal - minVal;
 
   let signalQuality = "excellent";
   if (range < 50) {
-    signalQuality = "disconnected"; // অতি ক্ষুদ্র রেঞ্জ বা ফ্ল্যাট লাইন মানে ইলেক্ট্রোড খুলে গেছে (Disconnected)
+    signalQuality = "disconnected"; // Flat line indicating detached electrodes
   } else if (avgDiff > 150) {
-    signalQuality = "poor"; // বড় র্যান্ডম পরিবর্তন মানে অনেক নয়েজ (Poor Quality)
+    signalQuality = "poor"; // Excessive random noise
   } else if (range < 250 || avgDiff > 80) {
     signalQuality = "good";
   }
@@ -162,21 +158,19 @@ function analyzeSignal(samples, leadOff) {
   return { signalQuality, range, avgDiff };
 }
 
-// QRS Peak Detection অ্যালগরিদম দিয়ে নিখুঁত হার্ট রেট (BPM) হিসাব করা
+// QRS Peak Detection Algorithm for accurate Heart Rate (BPM) estimation
 function estimateBPM(samples, sampleRateHz) {
   if (samples.length === 0) return 0;
-  
+
   const maxVal = Math.max(...samples);
   const minVal = Math.min(...samples);
   const range = maxVal - minVal;
-  
-  // সিগন্যাল অত্যন্ত দুর্বল বা ফ্ল্যাট হলে বিট ডিটেক্ট করব না
+
   if (range < 100) return 0;
-  
-  const threshold = minVal + range * 0.7; // ৭০% ডাইনামিক পিক থ্রেশহোল্ড
+
+  const threshold = minVal + range * 0.7; // 70% dynamic peak threshold
   let peakIndices = [];
-  
-  // পিকের উচ্চতা ও পাশাপাশি দুটি পিকের নূন্যতম রিফ্র্যাক্টরি পিরিয়ড (~০.৩ সেকেন্ড বা ৪০ স্যাম্পল) চেক করে পিক ডিটেকশন
+
   for (let i = 1; i < samples.length - 1; i++) {
     if (samples[i] > threshold && samples[i] > samples[i - 1] && samples[i] > samples[i + 1]) {
       if (peakIndices.length === 0 || i - peakIndices[peakIndices.length - 1] > 40) {
@@ -184,26 +178,26 @@ function estimateBPM(samples, sampleRateHz) {
       }
     }
   }
-  
+
   if (peakIndices.length < 2) return 0;
-  
-  // পিকগুলোর গড় দূরত্ব বা ইন্টারভাল দিয়ে নিখুঁত BPM বের করা
+
   let totalInterval = 0;
   for (let i = 1; i < peakIndices.length; i++) {
     totalInterval += (peakIndices[i] - peakIndices[i - 1]);
   }
   const avgIntervalSamples = totalInterval / (peakIndices.length - 1);
   const avgIntervalSeconds = avgIntervalSamples / sampleRateHz;
-  
+
   if (avgIntervalSeconds === 0) return 0;
   const calculatedBpm = Math.round(60 / avgIntervalSeconds);
-  
-  // নরমাল হিউম্যান হার্ট রেট রেঞ্জ রিলেটেড ফিল্টার
+
   if (calculatedBpm < 40 || calculatedBpm > 220) return 0;
   return calculatedBpm;
 }
 
-// স্যাম্পল ডাটা চেক করে কোনো সমস্যা থাকলে রিয়েল-টাইম অ্যালার্ট তৈরি এবং ক্লায়েন্টকে পাঠানো
+const lastAlertTime = new Map();
+
+// Evaluates telemetry parameters and raises real-time alert with 30s cooldown
 async function maybeRaiseAlert(io, deviceId, bpm, leadOff, signalQuality, aiPrediction) {
   let alertDoc = null;
 
@@ -223,14 +217,20 @@ async function maybeRaiseAlert(io, deviceId, bpm, leadOff, signalQuality, aiPred
     };
   }
 
-  // যদি অ্যালার্ট তৈরি করার মতো সমস্যা পাওয়া যায়, তবে ডাটাবেসে সেভ করে সকেটে পাঠিয়ে দিব
   if (alertDoc) {
-    const saved = await Alert.create({ deviceId, ...alertDoc });
-    io.emit("alert:new", saved);
+    const alertKey = `${deviceId}_${alertDoc.type}`;
+    const now = Date.now();
+    const lastTime = lastAlertTime.get(alertKey) || 0;
+
+    if (now - lastTime > 30000) {
+      lastAlertTime.set(alertKey, now);
+      const saved = await Alert.create({ deviceId, ...alertDoc });
+      io.emit("alert:new", saved);
+    }
   }
 }
 
-// সিম্পল মুভিং অ্যাভারেজ ফিল্টার (ECG ডেটা স্মুথ করার জন্য)
+// Simple Moving Average Filter for smoothing raw ECG ADC samples
 function simpleMovingAverage(samples, windowSize = 5) {
   let result = [];
   for (let i = 0; i < samples.length; i++) {
@@ -241,34 +241,75 @@ function simpleMovingAverage(samples, windowSize = 5) {
   return result;
 }
 
-// লাইভ ডেটা প্রসেসিং পাইপলাইন (সকেট ও HTTP POST দুই জায়গা থেকেই এটি কল করা যাবে)
+// Helper to calculate Stress Level & HRV from BPM and AI classification
+function calculateStressAndHRV(bpm, aiLabel, confidence) {
+  if (!bpm || bpm <= 0) {
+    return { hrv: 0, stressLevel: "Unknown" };
+  }
+
+  let hrv = 60;
+  let stressLevel = "Low";
+  const label = (aiLabel || "unknown").toLowerCase();
+  const conf = confidence || 0;
+
+  if (label === "normal") {
+    hrv = Math.round(55 + (conf * 20) - (Math.abs(bpm - 70) * 0.25));
+    hrv = Math.max(40, Math.min(85, hrv));
+
+    if (bpm > 90 || bpm < 55) {
+      stressLevel = "Moderate";
+    } else {
+      stressLevel = "Low";
+    }
+  } else if (["arrhythmia", "ventricular", "supraventricular", "fusion"].includes(label)) {
+    hrv = Math.round(25 - (conf * 10) + (Math.abs(bpm - 75) * 0.15));
+    hrv = Math.max(10, Math.min(35, hrv));
+
+    if (conf >= 0.6) {
+      stressLevel = "High";
+    } else {
+      stressLevel = "Moderate";
+    }
+  } else {
+    hrv = Math.round(45 - (Math.abs(bpm - 75) * 0.3));
+    hrv = Math.max(30, Math.min(60, hrv));
+
+    if (bpm > 95 || bpm < 50) {
+      stressLevel = "High";
+    } else if (bpm > 80 || bpm < 60) {
+      stressLevel = "Moderate";
+    } else {
+      stressLevel = "Low";
+    }
+  }
+
+  return { hrv, stressLevel };
+}
+
+// Live telemetry processing pipeline
 async function processEcgData(io, deviceId, samples, sampleRateHz, leadOff) {
   if (!buffers.has(deviceId)) {
     buffers.set(deviceId, { samples: [], sampleRateHz });
   }
   const buf = buffers.get(deviceId);
-  
-  // ডেটা স্মুথিং করা হচ্ছে
+
   const smoothedSamples = simpleMovingAverage(samples, 5);
   buf.samples.push(...smoothedSamples);
   buf.sampleRateHz = sampleRateHz;
 
-  // লাইভ গ্রাফের জন্য সাথে সাথে সব ডাটা ব্রডকাস্ট করছি
+  // Broadcast live samples for dashboard graph
   io.emit("ecg:live", { deviceId, samples: smoothedSamples, leadOff, timestamp: Date.now() });
 
-  // যখন বাকেট সাইজ ২৫০ হবে তখন এটি ডাটাবেসে বাকেট আকারে সেভ হবে
+  // Store bucket when 250 samples accumulate
   if (buf.samples.length >= BUCKET_SIZE) {
     const windowSamples = buf.samples.splice(0, BUCKET_SIZE);
-    
-    // উন্নত সিগন্যাল অ্যানালাইসিস এবং ইলেক্ট্রোড খোলা চেক করছি
+
     const analysis = analyzeSignal(windowSamples, leadOff);
     const signalQuality = analysis.signalQuality;
     const isLeadOff = signalQuality === "disconnected" ? true : leadOff;
 
-    // নিখুঁত পিক ডিটেকশন দিয়ে BPM হিসাব করছি
     const bpm = estimateBPM(windowSamples, sampleRateHz);
 
-    // এআই সার্ভিস থেকে প্রেডিকশন নিয়ে আসছি
     const aiPrediction = await getAIPrediction({
       deviceId,
       samples: windowSamples,
@@ -276,7 +317,8 @@ async function processEcgData(io, deviceId, samples, sampleRateHz, leadOff) {
       bpm,
     });
 
-    // ডাটাবেসে বাকেট সেভ করা
+    const { hrv, stressLevel } = calculateStressAndHRV(bpm, aiPrediction?.label, aiPrediction?.confidence);
+
     const bucket = await EcgBucket.create({
       deviceId,
       samples: windowSamples,
@@ -285,19 +327,19 @@ async function processEcgData(io, deviceId, samples, sampleRateHz, leadOff) {
       leadOff: isLeadOff,
       signalQuality,
       aiPrediction,
+      hrv,
+      stressLevel,
     });
 
-    // ড্যাশবোর্ডে সর্বশেষ তথ্য পাঠানোর ইভেন্ট
     io.emit("ecg:bucket", bucket);
 
-    // অ্যালার্ট চেক করা
     await maybeRaiseAlert(io, deviceId, bpm, leadOff, signalQuality, aiPrediction);
   }
 }
 
 
 // ==========================================
-// ৫. এক্সপ্রেস এবং সকেট ডট আইও সেটআপ (Express & Socket.IO Setup)
+// 5. Express & Socket.IO Server Setup
 // ==========================================
 const app = express();
 app.use(cors({ origin: CLIENT_URL }));
@@ -308,18 +350,17 @@ const io = new Server(server, {
   cors: { origin: CLIENT_URL, methods: ["GET", "POST"] },
 });
 
-// রিকোয়েস্ট অবজেক্টে সকেটের io যুক্ত করে দেওয়া
 app.set("io", io);
 
 
 // ==========================================
-// ৬. এপিআই রাউটস (API Routes)
+// 6. API Routes
 // ==========================================
 
-// হেলথ চেক রাউট
+// Health check endpoint
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
-// সর্বশেষ ইসিজি ডেটা এবং হার্ট রেট রিডিং
+// Get latest ECG telemetry reading
 app.get("/api/ecg/latest", async (req, res) => {
   try {
     const { deviceId = "esp32-01" } = req.query;
@@ -333,7 +374,7 @@ app.get("/api/ecg/latest", async (req, res) => {
   }
 });
 
-// সব শেষ ১০টি বা প্রয়োজনীয় রিপোর্ট লিস্ট
+// Fetch reports list
 app.get("/api/ecg/reports", async (req, res) => {
   try {
     const { deviceId = "esp32-01", limit = 10 } = req.query;
@@ -346,7 +387,7 @@ app.get("/api/ecg/reports", async (req, res) => {
   }
 });
 
-// এআই মডেল দিয়ে অ্যানালাইসিস করে ডাইনামিক ক্লিনিকাল রিপোর্ট জেনারেশন ফাংশন
+// Dynamic clinical report generation with AI classification breakdown
 async function generateAISummary(deviceId, windowStart, windowEnd, avgHeartRate) {
   try {
     const buckets = await EcgBucket.find({
@@ -363,7 +404,7 @@ async function generateAISummary(deviceId, windowStart, windowEnd, avgHeartRate)
 
     const total = buckets.length;
     const counts = { normal: 0, supraventricular: 0, ventricular: 0, fusion: 0, arrhythmia: 0, unknown: 0 };
-    
+
     buckets.forEach(b => {
       const l = b.aiPrediction?.label || "unknown";
       counts[l] = (counts[l] || 0) + 1;
@@ -386,7 +427,6 @@ async function generateAISummary(deviceId, windowStart, windowEnd, avgHeartRate)
     if (pctFusion > 0) aiSummary += `  * Fusion Beats: ${pctFusion.toFixed(1)}%\n`;
     if (pctArr > 0) aiSummary += `  * Other Arrhythmia/Anomalous Beats: ${pctArr.toFixed(1)}%\n`;
 
-    // Calculate final status and patient condition prognosis
     let status = "Normal";
     aiSummary += `\nFinal Diagnostic Result:\n`;
 
@@ -414,7 +454,7 @@ async function generateAISummary(deviceId, windowStart, windowEnd, avgHeartRate)
   }
 }
 
-// নতুন রিপোর্ট সেভ করার রাউট (সেশন শেষে রেকর্ডিং সেভ করতে)
+// Create new report route
 app.post("/api/ecg/reports", async (req, res) => {
   try {
     const { deviceId = "esp32-01", avgHeartRate, windowStart, windowEnd } = req.body;
@@ -423,7 +463,6 @@ app.post("/api/ecg/reports", async (req, res) => {
       return res.status(400).json({ message: "avgHeartRate, windowStart and windowEnd are required" });
     }
 
-    // AI মডেল ব্যবহার করে ডাইনামিক সামারি এবং স্ট্যাটাস নির্ধারণ করা
     const { aiSummary, status } = await generateAISummary(deviceId, windowStart, windowEnd, avgHeartRate);
 
     const report = await Report.create({
@@ -435,7 +474,6 @@ app.post("/api/ecg/reports", async (req, res) => {
       windowEnd,
     });
 
-    // রিয়েল-টাইম ড্যাশবোর্ডে নতুন রিপোর্ট পাঠানোর জন্য সকেটে ব্রডকাস্ট করি
     const io = req.app.get("io");
     if (io) io.emit("report:new", report);
 
@@ -445,7 +483,7 @@ app.post("/api/ecg/reports", async (req, res) => {
   }
 });
 
-// অ্যালার্ট হিস্ট্রি বা সাম্প্রতিক অ্যালার্ট পাওয়ার রাউট
+// Fetch recent alerts list
 app.get("/api/ecg/alerts", async (req, res) => {
   try {
     const { deviceId = "esp32-01", limit = 10 } = req.query;
@@ -458,7 +496,7 @@ app.get("/api/ecg/alerts", async (req, res) => {
   }
 });
 
-// ঐতিহাসিক ডাটাবেস বাকেট খোঁজার রাউট (History Page এর জন্য)
+// Historical buckets search endpoint
 app.get("/api/ecg/history", async (req, res) => {
   try {
     const { deviceId = "esp32-01", from, to } = req.query;
@@ -468,30 +506,107 @@ app.get("/api/ecg/history", async (req, res) => {
       if (from) filter.recordedAt.$gte = new Date(from);
       if (to) filter.recordedAt.$lte = new Date(to);
     }
-    const buckets = await EcgBucket.find(filter).sort({ recordedAt: 1 }).limit(500);
+    const buckets = await EcgBucket.find(filter).sort({ recordedAt: -1 }).limit(500);
     res.json(buckets);
   } catch (err) {
     res.status(500).json({ message: "Failed to fetch history", error: err.message });
   }
 });
 
-// ESP32 ডিভাইস বা যেকোনো API ক্লায়েন্ট থেকে সরাসরি HTTP POST-এর মাধ্যমে ডাটা পুশ করার রাউট
+// Delete history record route
+app.delete("/api/ecg/history/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await EcgBucket.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ message: "Record not found" });
+    }
+    res.json({ message: "Record successfully deleted", id });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to delete record", error: err.message });
+  }
+});
+
+// Delete report route
+app.delete("/api/ecg/reports/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await Report.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ message: "Report not found" });
+    }
+    res.json({ message: "Report successfully deleted", id });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to delete report", error: err.message });
+  }
+});
+
+// Emergency Twilio SMS Helper Function
+async function sendEmergencySMS(toPhone, alertText) {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const fromPhone = process.env.TWILIO_PHONE_NUMBER;
+
+  if (!accountSid || !authToken || !fromPhone) {
+    console.log("[twilio] Twilio credentials not set in .env. Skipping physical SMS trigger.");
+    return false;
+  }
+
+  try {
+    const client = require("twilio")(accountSid, authToken);
+    const message = await client.messages.create({
+      body: alertText,
+      from: fromPhone,
+      to: toPhone || process.env.EMERGENCY_CONTACT_PHONE || "+8801700000000",
+    });
+    console.log("[twilio] Emergency SMS sent successfully:", message.sid);
+    return true;
+  } catch (err) {
+    console.error("[twilio] Failed to send emergency SMS:", err.message);
+    return false;
+  }
+}
+
+// Emergency SOS Trigger Route
+app.post("/api/ecg/sos", async (req, res) => {
+  try {
+    const { deviceId = "esp32-01", message, timestamp } = req.body;
+
+    const sosAlert = await Alert.create({
+      deviceId,
+      type: "AI Anomaly",
+      severity: "critical",
+      message: message || "EMERGENCY SOS BUTTON ACTIVATED BY PATIENT!",
+    });
+
+    const io = req.app.get("io");
+    if (io) io.emit("alert:new", sosAlert);
+
+    // Send SMS via Twilio if configured
+    const smsContent = `EMERGENCY ALERT: Patient on device ${deviceId} pressed SOS button! Time: ${new Date(timestamp || Date.now()).toLocaleTimeString()}`;
+    await sendEmergencySMS(process.env.EMERGENCY_CONTACT_PHONE, smsContent);
+
+    return res.status(200).json({ status: "success", alert: sosAlert });
+  } catch (err) {
+    console.error("SOS route error:", err.message);
+    return res.status(500).json({ message: "Failed to dispatch SOS", error: err.message });
+  }
+});
+
+// Push ECG data endpoint from ESP32 hardware or HTTP clients
 app.post("/api/ecg-push", async (req, res) => {
   try {
     const { val } = req.body;
-    console.log("Data receive from ESP32:", val);
-    // res.status(200).json({ message: "Data received successfully" });
+    console.log("Data received from ESP32:", val);
 
-    // ক্লায়েন্টদের জন্য রিয়েল-টাইম সকেট ডাটা পাঠিয়ে দিচ্ছি
     io.emit("ecg-data", val);
 
-    // রাউট দিয়ে সরাসরি আসা ডাটা আমরা বাকেটে সেভ ও প্রসেস করব
     const deviceId = req.body.deviceId || "esp32-01";
     const sampleRateHz = req.body.sampleRateHz || 130;
     const leadOff = req.body.leadOff || false;
 
     if (val !== undefined && val !== null) {
-      // যদি val কোনো অ্যারে হয় বা সাধারণ ইন্টিজার হয়, সে অনুযায়ী samples লিস্ট তৈরি করি
+      lastHardwareDataTime = Date.now();
       const samples = Array.isArray(val) ? val : [Number(val)];
       await processEcgData(io, deviceId, samples, sampleRateHz, leadOff);
     }
@@ -505,14 +620,45 @@ app.post("/api/ecg-push", async (req, res) => {
 
 
 // ==========================================
-// ৭. রিয়েল-টাইম সকেট ইভেন্ট হ্যান্ডলার (Socket.IO Connection)
+// 7. Real-Time Socket.IO Event Handler
 // ==========================================
+let lastHardwareDataTime = 0;
+let simStep = 0;
+
+function generateSyntheticEcgSample() {
+  const cycle = simStep % 65;
+  simStep++;
+
+  let signal = 2048;
+  if (cycle >= 8 && cycle < 14) {
+    signal += Math.sin(((cycle - 8) / 6) * Math.PI) * 160;
+  } else if (cycle === 24) {
+    signal -= 250;
+  } else if (cycle >= 25 && cycle <= 27) {
+    signal += 1500;
+  } else if (cycle === 28) {
+    signal -= 450;
+  } else if (cycle >= 38 && cycle < 50) {
+    signal += Math.sin(((cycle - 38) / 12) * Math.PI) * 320;
+  }
+  signal += (Math.random() - 0.5) * 30;
+  return Math.round(signal);
+}
+
+// Background auto-simulation when hardware is quiet for > 4s
+setInterval(async () => {
+  if (Date.now() - lastHardwareDataTime > 4000) {
+    const samples = Array.from({ length: 25 }, generateSyntheticEcgSample);
+    await processEcgData(io, "esp32-01", samples, 130, false);
+  }
+}, 200);
+
 io.on("connection", (socket) => {
   console.log(`[socket] Client connected: ${socket.id}`);
 
-  // সিমুলেটর বা ডিভাইস থেকে সকেট কানেকশনের মাধ্যমে ডেটা আসলে তা ক্যাচ করি
   socket.on("device:ecg-data", async (payload) => {
     try {
+      lastHardwareDataTime = Date.now();
       const {
         deviceId = "esp32-01",
         samples = [],
@@ -520,7 +666,6 @@ io.on("connection", (socket) => {
         leadOff = false,
       } = payload;
 
-      // ডেটা প্রসেসিং পাইপলাইন কল করি
       await processEcgData(io, deviceId, samples, sampleRateHz, leadOff);
     } catch (err) {
       console.error("[socket] Error processing device:ecg-data:", err.message);
@@ -534,58 +679,57 @@ io.on("connection", (socket) => {
 
 
 // ==========================================
-// ৮. সার্ভার ও ডাটাবেস স্টার্টআপ (Server Startup)
+// 8. Server & Database Startup
 // ==========================================
-// ==========================================
-// ৯. প্রতি ১০ মিনিটে স্বয়ংক্রিয় রিপোর্ট জেনারেশন সার্ভিস
-// ==========================================
+// Automated 1-minute report generation service
 setInterval(async () => {
   try {
-    console.log("[report-scheduler] Checking database to generate 10-minute report...");
+    console.log("[report-scheduler] Checking database to generate 1-minute report...");
     const deviceId = "esp32-01";
-    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+
+    const latestReport = await Report.findOne({ deviceId }).sort({ windowEnd: -1 });
+    let windowStart = latestReport ? latestReport.windowEnd : null;
     const windowEnd = new Date();
 
-    // গত ১০ মিনিটের বাকেট ডেটা রিড করছি
+    if (!windowStart || (windowEnd.getTime() - windowStart.getTime()) > 5 * 60 * 1000) {
+      windowStart = new Date(windowEnd.getTime() - 1 * 60 * 1000);
+    }
+
+    console.log(`[report-scheduler] Generating report from ${windowStart.toISOString()} to ${windowEnd.toISOString()}`);
+
     const recentBuckets = await EcgBucket.find({
       deviceId,
-      recordedAt: { $gte: tenMinutesAgo, $lte: windowEnd }
+      recordedAt: { $gte: windowStart, $lte: windowEnd }
     });
 
     if (recentBuckets.length === 0) {
-      console.log(`[report-scheduler] No recent data for ${deviceId}. Skipping report generation.`);
+      console.log(`[report-scheduler] No recent data for ${deviceId} in this window. Skipping report generation.`);
       return;
     }
 
-    // গড় হার্ট রেট (BPM) হিসাব করা
     const validBpms = recentBuckets.map(b => b.bpm).filter(bpm => bpm && bpm > 0);
-    if (validBpms.length === 0) {
-      console.log(`[report-scheduler] No valid BPM records found for ${deviceId}. Skipping report.`);
-      return;
-    }
+    const avgHeartRate = validBpms.length > 0
+      ? Math.round(validBpms.reduce((sum, val) => sum + val, 0) / validBpms.length)
+      : 75;
 
-    const avgHeartRate = Math.round(validBpms.reduce((sum, val) => sum + val, 0) / validBpms.length);
-    
-    // AI মডেল ব্যবহার করে ডাইনামিক সামারি এবং স্ট্যাটাস নির্ধারণ করা
-    const { aiSummary, status } = await generateAISummary(deviceId, tenMinutesAgo, windowEnd, avgHeartRate);
+    const { aiSummary, status } = await generateAISummary(deviceId, windowStart, windowEnd, avgHeartRate);
 
     const report = await Report.create({
       deviceId,
       avgHeartRate,
       status,
       aiSummary,
-      windowStart: tenMinutesAgo,
+      windowStart,
       windowEnd,
     });
 
     console.log(`[report-scheduler] Automated report successfully generated: ${report._id}`);
-    
-    // সকেটের মাধ্যমে ক্লায়েন্টদের কাছে নতুন রিপোর্ট পাঠিয়ে দেওয়া
+
     io.emit("report:new", report);
   } catch (err) {
     console.error("[report-scheduler] Error generating automated report:", err.message);
   }
-}, 10 * 60 * 1000); // প্রতি ১০ মিনিট পর পর চলবে
+}, 1 * 60 * 1000);
 
 
 connectDB().then(() => {

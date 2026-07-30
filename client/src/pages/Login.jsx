@@ -39,7 +39,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm bg-white rounded-3xl shadow-card p-8">
+      <div className="w-full max-w-sm bg-white rounded-none shadow-card p-8">
         {/* <div className="w-12 h-12 rounded-2xl bg-accent-orangeSoft flex items-center justify-center mb-6 text-2xl">
           ❤️
         </div> */}

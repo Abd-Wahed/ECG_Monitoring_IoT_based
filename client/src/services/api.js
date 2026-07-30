@@ -18,4 +18,8 @@ export const getHistory = (deviceId = "esp32-01", from, to) =>
 
 export const saveReport = (report) => api.post("/ecg/reports", report).then((r) => r.data);
 
+export const deleteHistory = (id) => api.delete(`/ecg/history/${id}`).then((r) => r.data);
+
+export const deleteReport = (id) => api.delete(`/ecg/reports/${id}`).then((r) => r.data);
+
 export default api;
