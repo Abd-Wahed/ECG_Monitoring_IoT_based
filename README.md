@@ -3,7 +3,7 @@
 A full-stack, real-time IoT and AI-powered health monitoring platform designed to capture, stream, process, and analyze electrocardiogram (ECG) data remotely. This system bridges wearable hardware with cloud intelligence to assist doctors and users in tracking cardiac health efficiently.
 
 ---
-
+ 
 ## 🌟 Key Features
 - **Real-Time Signal Acquisition:** Streams live ECG signals via ESP32 and AD8232 sensor.
 - **Web-Based Live Dashboard:** Interactive React & Tailwind CSS dashboard with real-time waveform streaming using Socket.IO.
