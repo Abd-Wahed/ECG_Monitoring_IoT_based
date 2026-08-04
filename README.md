@@ -1,4 +1,4 @@
-# 🩺 IoT-Based Real-Time ECG Monitoring & AI-Driven Anomaly Detection System
+# IoT-Based Real-Time ECG Monitoring & AI-Driven Anomaly Detection System
 
 A full-stack, real-time IoT and AI-powered health monitoring platform designed to capture, stream, process, and analyze electrocardiogram (ECG) data remotely. This system bridges wearable hardware with cloud intelligence to assist doctors and users in tracking cardiac health efficiently.
 
