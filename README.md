@@ -16,7 +16,7 @@ A full-stack, real-time IoT and AI-powered health monitoring platform designed t
 
 ## 📐 System Architecture
 
-The end-to-end data flow of our platform—from signal acquisition at the patient side to backend processing, cloud logging, and AI prediction:
+The end-to-end data flow of our platform—from signal acquisition at the patient side to backend processing, cloud logging,and AI prediction:
 
 ![System Architecture Diagram](image/system-architecture.png)
 
