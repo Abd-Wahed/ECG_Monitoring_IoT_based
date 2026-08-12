@@ -24,7 +24,7 @@ The end-to-end data flow of our platform—from signal acquisition at the patien
 
 ## 📸 Project Implementation & Live Setup
 
-Here is the practical deployment showing the hardware prototype (ESP32 + AD8232 connected to a user) and the web interface rendering live ECG waveforms:
+Here is the practical deployment showing the hardware prototype (ESP32 + AD8232 connected to a user or patient) and the web interface rendering live ECG waveforms:
 
 <p align="center">
   <img src="image/live-implementation-1.jpeg" width="48%" alt="Live Implementation Setup">
