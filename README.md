@@ -5,7 +5,7 @@ A full-stack, real-time IoT and AI-powered health monitoring platform designed t
 ---
  
 ## 🌟 Key Features
-- **Real-Time Signal Acquisition:** Streams live ECG signals via ESP32 and AD8232 sensor .
+- **Real-Time Signal Acquisition:** Streams live ECG signals via ESP32 and AD8232 sensor 
 - **Web-Based Live Dashboard:** Interactive React & Tailwind CSS dashboard with real-time waveform streaming using Socket.IO.
 - **Advanced Signal Processing:** MATLAB-based filtering (0.5–40 Hz Bandpass and 50 Hz Notch filters) to eliminate power-line interference and noise.
 - **AI-Powered Diagnostics:** Convolutional Neural Network (CNN) trained on over 87,000+ records to classify normal and abnormal cardiac conditions with high precision.
